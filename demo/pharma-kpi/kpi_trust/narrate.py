@@ -57,16 +57,14 @@ def notable(run: Run) -> list[str]:
     return out
 
 
-def template_claims(
-    run: Run, config: dict, only: list[str] | None = None
-) -> list[Claim]:
+def template_claims(run: Run, config: dict) -> list[Claim]:
     specs = {k["id"]: k for k in config["kpis"]}
     out: list[Claim] = []
 
     def add(kind: str, kpi: str, text: str, cause: str | None = None) -> None:
         out.append(Claim(kind, kpi, text, cause, "template"))
 
-    todo = notable(run) if only is None else only
+    todo = notable(run)
     for k in todo:
         name, r = specs[k]["name"], run.kpis[k]
         d = run.facts[f"{k}.change"].direction
@@ -270,12 +268,17 @@ def write_insights(
         except (OSError, ValueError, KeyError, TypeError) as exc:
             # The review must still go out when the model is down.
             note = f"{model} failed ({type(exc).__name__}: {exc}); templates used."
-    # Nothing important may be missing just because the model left it out.
-    have = {v.claim.kpi for v in accepted if v.claim.kind == "observation"}
-    gaps = [k for k in notable(run) if k not in have]
-    if gaps:
-        for v in map(verifier.check, template_claims(run, config, gaps)):
+    # Nothing important may be missing just because the model left it out: add
+    # each kind of statement the model did not get accepted for a KPI.
+    have = {(v.claim.kpi, v.claim.kind) for v in accepted}
+    filled = 0
+    for v in map(verifier.check, template_claims(run, config)):
+        c = v.claim
+        hidden = run.kpis[c.kpi].worst  # a total that hides the entity behind it
+        needed = hidden and f"product.{hidden}}}" in c.text and c.kind == "observation"
+        if (c.kpi, c.kind) not in have or needed:
             (accepted if v.accepted else rejected).append(v)
-        if use_llm:
-            note += f" Templates filled in {', '.join(gaps)}."
+            filled += v.accepted
+    if use_llm:
+        note += f" Templates added {filled} statements it left out."
     return accepted, rejected, note

@@ -112,6 +112,10 @@ def test_model_lies_are_dropped_and_gaps_filled(ctx, monkeypatch):
     assert all("99%" not in v.claim.text for v in ok)
     assert any("99%" in v.claim.text for v in bad)
     by_kpi = {v.claim.kpi: v.claim.source for v in ok if v.claim.kind == "observation"}
+    # The model gave no decisions, projections or worst product, so they are added.
+    kinds = {(v.claim.kpi, v.claim.kind) for v in ok}
+    assert {("Q1", "decision"), ("Q6", "forecast"), ("Q1", "driver")} <= kinds
+    assert any("{S2.product.Birch}" in v.claim.text for v in ok)
     assert by_kpi["Q1"] == "model" and by_kpi["S1"] == "template"
 
 
