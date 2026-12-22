@@ -1,0 +1,20 @@
+[project]
+name = "kpi-trust"
+version = "0.1.0"
+description = "Evidence-gated KPI insights for a pharma technical operations review (synthetic data)"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dependencies = ["duckdb>=1.5.5", "pyyaml>=6.0.3"]
+
+[project.scripts]
+kpi-trust = "kpi_trust.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=9.1.1", "ruff>=0.16.5"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["kpi_trust"]

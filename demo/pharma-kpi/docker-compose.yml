@@ -1,0 +1,13 @@
+# The synthetic source database, for Auto-Ontology to connect to.
+# Run `uv run kpi-trust export` first; the script loads on the first start only.
+name: kpi-trust
+services:
+  techops-db:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: demo-only   # made-up data, reachable from this machine only
+      POSTGRES_DB: techops
+    ports:
+      - "127.0.0.1:5441:5432"
+    volumes:
+      - ./out/postgres:/docker-entrypoint-initdb.d:ro

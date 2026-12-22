@@ -1,0 +1,311 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# The KPI contract. A KPI is value = scale * sum(num) / sum(den) over one
+# ontology view, so the total, every breakdown and every driver come from the
+# same definition. Change a KPI here, never in a prompt.
+#
+# basis:      where the definition comes from (see `sources`)
+# thresholds: ILLUSTRATIVE. Public sources publish definitions, but almost no
+#             pharma-specific target values. Owners must set these.
+version: "0.1-draft"
+status: draft            # draft | certified: set by the KPI council, per KPI
+sources:
+  FDA2016: "FDA, Submission of Quality Metrics Data, revised draft guidance (Nov 2016), https://www.fda.gov/media/93012/download"
+  STG2022: "Benchmarking the Quality Practices of Global Pharmaceutical Manufacturing (2022), https://pmc.ncbi.nlm.nih.gov/articles/PMC9589742/"
+  PRACTICE: "Common supply chain and manufacturing finance practice; no single public standard"
+
+kpis:
+  # --- Patient supply ---
+  - id: S1
+    name: On time in full
+    group: Patient supply
+    question: Did customers get everything they ordered by the date they asked for?
+    owner: Head of Supply Chain
+    basis: [STG2022]
+    definition: Order lines delivered in full by the requested date, divided by order lines requested in the month.
+    fact: onto.order_line
+    num: on_time_in_full
+    den: "1"
+    scale: 100
+    unit: "%"
+    better: higher
+    target: 95
+    red: 90
+    depends_on: [sap.order_line]
+  - id: S2
+    name: Stock cover
+    group: Patient supply
+    question: How many months could we supply from stock if production stopped?
+    owner: Head of Supply Chain
+    basis: [PRACTICE]
+    definition: Unrestricted month-end stock divided by average forecast demand over the next three months. The worst product decides the status, because a total hides a shortage.
+    fact: onto.stock
+    num: stock_units
+    den: next_demand_units
+    scale: 1
+    unit: months
+    better: higher
+    target: 3.0
+    red: 2.0
+    status_by: worst_product
+    depends_on: [sap.stock, sap.demand]
+  - id: S3
+    name: Backorder share
+    group: Patient supply
+    question: How much of what customers ordered are we still owing?
+    owner: Head of Supply Chain
+    basis: [PRACTICE]
+    definition: Value of units ordered but not delivered, divided by the value of all units ordered in the month.
+    fact: onto.order_line
+    num: backorder_value
+    den: order_value
+    scale: 100
+    unit: "%"
+    better: lower
+    target: 1.5
+    red: 3.0
+    depends_on: [sap.order_line]
+  - id: S4
+    name: Forecast accuracy
+    group: Patient supply
+    question: Can we trust the demand plan we manufacture against?
+    owner: Head of Demand Planning
+    basis: [PRACTICE]
+    definition: One minus the absolute forecast error divided by actual demand, weighted by units.
+    fact: onto.demand
+    num: accurate_units
+    den: actual_units
+    scale: 100
+    unit: "%"
+    better: higher
+    target: 85
+    red: 75
+    depends_on: [sap.demand]
+  - id: S5
+    name: Inventory write-off rate
+    group: Patient supply
+    question: How much stock are we throwing away?
+    owner: Tech Ops Finance
+    basis: [PRACTICE]
+    definition: Value written off in the month divided by month-end stock value.
+    fact: onto.stock
+    num: writeoff_value
+    den: stock_value
+    scale: 100
+    unit: "%"
+    better: lower
+    target: 1.0
+    red: 2.0
+    depends_on: [sap.stock]
+
+  # --- Quality ---
+  - id: Q1
+    name: Lot acceptance rate
+    group: Quality
+    question: Is the manufacturing process producing acceptable batches?
+    owner: Head of Quality
+    basis: [FDA2016]
+    definition: Batches accepted divided by batches given a disposition decision, over three months. FDA divides by lots started; we use lots decided so that batches still in testing do not look like failures.
+    fact: onto.batch
+    num: accepted
+    den: "1"
+    scale: 100
+    unit: "%"
+    window: 3
+    better: higher
+    target: 97
+    red: 95
+    depends_on: [sap.batch, veeva.batch_disposition]
+  - id: Q2
+    name: Invalidated OOS rate
+    group: Quality
+    question: Is the laboratory reliable, or explaining away bad results?
+    owner: Head of Quality Control
+    basis: [FDA2016, STG2022]
+    definition: Out-of-specification results invalidated as measurement error, divided by all out-of-specification results, over six months because counts are small. FDA's metric covers release and long-term stability tests.
+    fact: onto.lab_oos
+    num: invalidated
+    den: "1"
+    scale: 100
+    unit: "%"
+    window: 6
+    better: lower
+    target: 25
+    red: 40
+    depends_on: [veeva.oos]
+  - id: Q3
+    name: Product complaint rate
+    group: Quality
+    question: What are patients and customers telling us about product quality?
+    owner: Head of Quality
+    basis: [FDA2016, STG2022]
+    definition: Product quality complaints received per million units distributed, over three months.
+    fact: onto.complaint
+    num: complaints
+    den: distributed_units
+    scale: 1000000
+    unit: per million
+    window: 3
+    better: lower
+    target: 26
+    red: 32
+    depends_on: [veeva.complaint, sap.order_line]
+  - id: Q4
+    name: Right first time
+    group: Quality
+    question: How often does a batch go through with no rework, deviation or rejection?
+    owner: Head of Manufacturing
+    basis: [PRACTICE]
+    definition: Batches decided with no deviation, rework or rejection, divided by batches decided, over three months.
+    fact: onto.batch
+    num: right_first_time
+    den: "1"
+    scale: 100
+    unit: "%"
+    window: 3
+    better: higher
+    target: 85
+    red: 80
+    depends_on: [sap.batch, veeva.batch_disposition, veeva.deviation]
+  - id: Q5
+    name: Recurring deviation rate
+    group: Quality
+    question: Are we fixing root causes, or seeing the same problem again?
+    owner: Head of Quality
+    basis: [STG2022]
+    definition: Deviations that repeat an earlier root cause, divided by all deviations opened, over six months because counts are small.
+    fact: onto.deviation
+    num: recurring
+    den: "1"
+    scale: 100
+    unit: "%"
+    window: 6
+    better: lower
+    target: 20
+    red: 30
+    depends_on: [veeva.deviation]
+  - id: Q6
+    name: Overdue CAPA rate
+    group: Quality
+    question: Are we finishing the corrective actions we committed to?
+    owner: Head of Quality
+    basis: [PRACTICE]
+    definition: CAPAs open past their due date at month end, divided by all open CAPAs.
+    fact: onto.open_capa
+    num: overdue
+    den: "1"
+    scale: 100
+    unit: "%"
+    better: lower
+    target: 10
+    red: 15
+    depends_on: [veeva.capa]
+
+  # --- External manufacturing and cost ---
+  - id: M1
+    name: CMO on-time delivery
+    group: External manufacturing and cost
+    question: Do our external manufacturers deliver when they said they would?
+    owner: Head of External Manufacturing
+    basis: [STG2022]
+    definition: External batches delivered by the agreed date, divided by external batches due in the month.
+    fact: onto.external_delivery
+    num: on_time
+    den: "1"
+    scale: 100
+    unit: "%"
+    better: higher
+    target: 92
+    red: 85
+    depends_on: [cmo.batch_report]
+  - id: M2
+    name: CMO batch yield
+    group: External manufacturing and cost
+    question: How much of each external batch do we actually receive?
+    owner: Head of External Manufacturing
+    basis: [PRACTICE]
+    definition: Units delivered divided by theoretical batch units, external batches due in the month.
+    fact: onto.external_delivery
+    num: delivered_units
+    den: theoretical_units
+    scale: 100
+    unit: "%"
+    better: higher
+    target: 92
+    red: 88
+    depends_on: [cmo.batch_report]
+  - id: M3
+    name: Batch release time
+    group: External manufacturing and cost
+    question: How long does a finished batch wait before we can use it?
+    owner: Head of Quality
+    basis: [PRACTICE]
+    definition: Average days from manufacture to the disposition decision, batches decided in the month.
+    fact: onto.batch
+    num: release_days
+    den: "1"
+    scale: 1
+    unit: days
+    better: lower
+    target: 26
+    red: 30
+    depends_on: [sap.batch, veeva.batch_disposition]
+  - id: M4
+    name: Conversion cost against standard
+    group: External manufacturing and cost
+    question: Are batches costing more to make than we planned?
+    owner: Tech Ops Finance
+    basis: [PRACTICE]
+    definition: Actual minus standard conversion cost, divided by standard, batches made in the month.
+    fact: onto.batch_cost
+    num: act_conv_cost - std_conv_cost
+    den: std_conv_cost
+    scale: 100
+    unit: "%"
+    better: lower
+    target: 2.0
+    red: 5.0
+    depends_on: [sap.batch]
+
+# Links a reviewer may propose as a HYPOTHESIS. Nothing outside this list can be
+# suggested as a cause, and a link is never stated as proven.
+influences:
+  - {from: Q4, to: M3, why: Batches with deviations wait for the investigation}
+  - {from: Q1, to: S2, why: Rejected batches do not reach stock}
+  - {from: Q4, to: Q1, why: More defects in process lead to more rejections}
+  - {from: M3, to: S2, why: Batches waiting for release are not available stock}
+  - {from: S2, to: S1, why: Low stock leaves no buffer for order peaks}
+  - {from: S2, to: S3, why: Orders cannot be filled from empty stock}
+  - {from: S4, to: S2, why: Under-forecast demand drains stock}
+  - {from: Q6, to: Q5, why: Unfinished corrective actions let root causes return}
+  - {from: Q5, to: Q4, why: Repeated root causes cause repeated defects}
+  - {from: M2, to: S2, why: Lower yield means fewer units per batch}
+  - {from: M1, to: S2, why: Late batches arrive after they are needed}
+
+# Data checks that run before any KPI. A failed check withholds every KPI that
+# depends on the table. A warning lets the KPI through with a caution label.
+checks:
+  - {id: D01, kind: unique, table: sap.batch, column: charg, on_fail: withhold}
+  - {id: D02, kind: unique, table: sap.order_line, column: order_line, on_fail: withhold}
+  - {id: D03, kind: unique, table: veeva.batch_disposition, column: veeva_batch_no, on_fail: withhold}
+  - {id: D04, kind: unique, table: cmo.batch_report, column: cmo_batch_ref, on_fail: withhold}
+  - {id: D05, kind: unique, table: veeva.deviation, column: deviation_id, on_fail: withhold}
+  - {id: D06, kind: mapped, table: sap.batch, column: charg, to: mdm.batch_xref, to_column: charg, on_fail: withhold}
+  - {id: D07, kind: mapped, table: veeva.batch_disposition, column: veeva_batch_no, to: mdm.batch_xref, to_column: veeva_batch_no, on_fail: withhold}
+  - {id: D08, kind: mapped, table: cmo.batch_report, column: cmo_batch_ref, to: mdm.batch_xref, to_column: cmo_batch_ref, on_fail: withhold}
+  - {id: D09, kind: mapped, table: veeva.capa, column: site_name, to: mdm.site_xref, to_column: veeva_name, on_fail: withhold}
+  - {id: D10, kind: mapped, table: veeva.complaint, column: product_name, to: mdm.product_xref, to_column: veeva_name, on_fail: withhold}
+  - {id: D11, kind: mapped, table: sap.order_line, column: matnr, to: mdm.product_xref, to_column: matnr, on_fail: withhold}
+  - {id: D12, kind: senders, table: cmo.batch_report, column: cmo_code, date: planned_delivery, expected: "SELECT cmo_code FROM mdm.site_xref WHERE cmo_code IS NOT NULL", on_fail: withhold}
+  - {id: D13, kind: senders, table: sap.stock, column: matnr, date: month, expected: "SELECT matnr FROM mdm.product_xref", on_fail: withhold}
+  - {id: D14, kind: senders, table: sap.order_line, column: matnr, date: requested_date, expected: "SELECT matnr FROM mdm.product_xref", on_fail: withhold}
+  - {id: D15, kind: volume, table: veeva.batch_disposition, date: disposition_date, on_fail: withhold}
+  - {id: D16, kind: volume, table: sap.batch, date: mfg_date, on_fail: withhold}
+  - {id: D17, kind: volume, table: veeva.complaint, date: received, on_fail: withhold}
+  - {id: D18, kind: range, table: cmo.batch_report, bad: "delivered_units < 0 OR delivered_units > theoretical_units * 1.05", on_fail: withhold}
+  - {id: D19, kind: range, table: sap.order_line, bad: "delivered_units < 0 OR ordered_units <= 0 OR delivered_date IS NULL", on_fail: withhold}
+  - {id: D20, kind: range, table: sap.stock, bad: "stock_units < 0 OR stock_value <= 0", on_fail: withhold}
+  - {id: D21, kind: range, table: sap.batch, bad: "std_conv_cost <= 0 OR act_conv_cost <= 0", on_fail: withhold}
+  - {id: D22, kind: reconcile, table: cmo.batch_report, on_fail: caution}
+  - {id: D23, kind: volume, table: veeva.capa, date: opened, on_fail: withhold}
+  - {id: D24, kind: senders, table: sap.demand, column: matnr, date: month, expected: "SELECT matnr FROM mdm.product_xref", on_fail: withhold}
